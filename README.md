@@ -13,6 +13,16 @@ in cell 1 before running the remaining cells in order.
 | Training augmentation | On | Off |
 | Epochs | 40 | 10 |
 
+## T4 training
+
+Cell 1 defaults to fast_training enabled and batches of 1,024. On CUDA,
+training uses FP16 mixed precision with gradient scaling, channels-last
+convolutions and cuDNN benchmarking. Cell 4 caches byte images on the GPU
+when at least 4 GiB would remain free. Otherwise it streams batches from CPU.
+Validation still runs in full precision. To compare with standard training,
+turn fast_training off and rerun from cell 1. If memory runs low, try 512
+images per batch. Benchmarking and mixed precision can change results.
+
 Start with one epoch and 1,024 examples per class for a quick check.
 Cell 1 also controls learning rate, batch size, parallel downloads and seed.
 Rerun from cell 1 when changing settings. Cell 3 creates fresh weights.
