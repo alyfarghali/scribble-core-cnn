@@ -1,57 +1,41 @@
 # Scribble Core CNN
 
-Train a compact PyTorch classifier for all 345 Google Quick, Draw! categories.
-This standalone training repo leaves the eight-source FPGA project unchanged.
+[Open the six-cell notebook in Colab](https://colab.research.google.com/github/alyfarghali/scribble-core-cnn/blob/main/train.ipynb)
 
-## Start here
+Train a PyTorch classifier for all 345 Google Quick, Draw! categories.
 
-Use Python 3.12. Run these commands from this folder.
+1. Select a GPU runtime and run the setup cell. Check that it prints cuda.
+2. Load the grayscale drawings. The first run downloads about 295 MB.
+   Rerun this cell after a network interruption to reuse completed files.
+3. Inspect the three convolution blocks and two linear layers.
+4. Train with Adam at 0.001 for ten epochs. For a short trial set epochs to 1.
+5. Read the fraction of validation drawings classified correctly.
+6. Save the final weights and label order. Download scribble.pt from the
+   Colab Files panel before disconnecting. Rerun cell 3 to reset the weights.
 
-```powershell
-python -m pip install -r requirements.txt
-python train.py check
-python train.py train --epochs 10
-```
+For local use, install PyTorch, NumPy and Jupyter with
+`python -m pip install torch numpy jupyter` and open `jupyter notebook train.ipynb`
+from this directory. The notebook reuses existing samples/.
 
-Check runs a forward pass with random parameters. Training only starts with
-the train command. It uses CUDA when available and otherwise uses the CPU.
-To try a shorter run use `python train.py train --epochs 1 --count 64`.
-Each run initializes fresh weights and replaces the previous best files.
-Copy runs/ elsewhere before experimenting if you want to keep them.
+## Export for hardware
+
+Put scribble.pt beside export.py and run `python export.py` with NumPy
+and PyTorch installed. The output model.npz contains names, signed INT8
+weights w0 through w4 in PyTorch order, INT32 biases b0 through b4 and
+right shifts s0 through s4. This format targets a future CNN implementation.
+The original four-class Scribble Core firmware cannot read it.
+
+For integer inference round each pixel times 127/255. Accumulate products
+plus bias in signed 32-bit arithmetic. After each hidden layer divide by
+2 raised to the layer shift, round to nearest and clamp to [0,127].
+Pool after each convolution. Compare final raw scores directly.
+Hidden activations above 15.875 saturate. Check quantized accuracy separately
+before deploying. The notebook reports floating-point accuracy only.
 
 ## Data
 
-The default run uses the first 1,024 drawings per label for training and
-the next 64 for validation. That gives 353,280 training and 22,080 validation
-images. Data is downloaded on demand into samples/ and reused offline.
-Use `python train.py download` to prepare the cache separately.
-Increasing --count requires more RAM and changes the validation split.
-Keep the count fixed when comparing runs. Validation measures model selection
-performance, not an independent test set.
-
-[Quick, Draw! dataset](https://github.com/googlecreativelab/quickdraw-dataset)
-by Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-labels.txt preserves the original category order. Each cached array contains
-a subset of the original grayscale bitmaps reshaped to 28 × 28.
-
-## Model and export
-
-Three 3 × 3 convolutions with 8, 16 and 24 channels each use batch
-normalization, ReLU6 and 2 × 2 max pooling. Flatten 24 × 3 × 3 values,
-then use 64 hidden units and 345 scores. Highest score wins.
-Each epoch prints float top-1 and top-3 validation accuracy.
-The best top-1 epoch produces two local files.
-
-- runs/best.pt contains the PyTorch state dictionary for network().
-- runs/model.npz holds names and five sets of w, b and s arrays numbered
-  0 through 4. Weights are signed INT8 in PyTorch order. Biases are INT32.
-  Batch normalization is folded into weights and biases.
-
-For integer inference round input pixels times 120/255. Accumulate products
-plus bias, divide by 2**s with nearest rounding, and clamp hidden outputs
-to 0 through 120. Keep final scores signed and unclamped. All final outputs
-use the same scale, so compare raw accumulators directly.
-
-This export needs a CNN inference implementation and a wider class ID in
-Scribble Core. The existing four-class firmware cannot load it yet.
-Check quantized accuracy separately before deployment.
+[Google Quick, Draw!](https://github.com/googlecreativelab/quickdraw-dataset)
+is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+labels.txt preserves the original order. Each class uses the first 1,024
+bitmap rows for training and the next 64 for validation. The resulting
+353,280 training and 22,080 validation images are reshaped to 28 × 28.
