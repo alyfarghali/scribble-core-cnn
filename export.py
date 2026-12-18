@@ -12,14 +12,29 @@ def export(checkpoint, output):
     if len(names) != 345 or len(set(names)) != 345:
         raise ValueError("Expected 345 unique labels")
     arrays = {"names": np.array(names)}
-    # Layer indices in the notebook's nn.Sequential, in execution order.
-    shapes = [(8, 1, 3, 3), (16, 8, 3, 3), (24, 16, 3, 3), (64, 216), (345, 64)]
+    state = data["weights"]
+    # One matrix per convolution or linear layer. BN weights are 1-D.
+    layers = [int(key.split(".")[0]) for key, value in state.items()
+              if key.endswith(".weight") and value.ndim in (2, 4)]
+    if len(layers) != 5:
+        raise ValueError("Expected three convolutions and two linear layers")
     input_scale = 127
-    for i, layer in enumerate([0, 3, 6, 10, 12]):
-        w = data["weights"][f"{layer}.weight"].numpy()
-        b = data["weights"][f"{layer}.bias"].numpy()
-        if w.shape != shapes[i] or b.shape != (w.shape[0],):
+    inputs = 1
+    for i, layer in enumerate(layers):
+        w = state[f"{layer}.weight"].numpy()
+        b = state[f"{layer}.bias"].numpy()
+        expected = (inputs, 3, 3) if i < 3 else (inputs,)
+        if w.shape[1:] != expected or b.shape != (len(w),) or (i == 4 and len(w) != 345):
             raise ValueError(f"Unexpected shape at layer {layer}")
+        inputs = len(w) * (9 if i == 2 else 1)
+
+        # Fold evaluation-mode BatchNorm2d into the preceding convolution.
+        prefix = f"{layer+1}."
+        if prefix + "running_mean" in state:
+            bn = {k[len(prefix):]: v.numpy() for k,v in state.items() if k.startswith(prefix)}
+            gain = bn["weight"] / np.sqrt(bn["running_var"] + 1e-5)
+            w = w * gain[:, None, None, None]
+            b = (b - bn["running_mean"]) * gain + bn["bias"]
         if not (np.isfinite(w).all() and np.isfinite(b).all()):
             raise ValueError("Checkpoint contains non-finite parameters")
 
