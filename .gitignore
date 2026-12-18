@@ -1,0 +1,6 @@
+samples/
+runs/
+__pycache__/
+.venv/
+*.pt
+*.npz
